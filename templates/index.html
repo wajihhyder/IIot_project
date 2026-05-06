@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IIoT AquaSense — Smart Irrigation Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#0a0f0a; --surface:#111811; --surface2:#182018; --border:#243024;
+    --green:#4ade80; --amber:#fbbf24; --red:#f87171; --blue:#60a5fa;
+    --text:#e2f0e2; --muted:#6b7c6b;
+    --font-mono:'Space Mono', monospace; --font-sans:'Syne', sans-serif;
+  }
+  html, body { background:var(--bg); color:var(--text); font-family:var(--font-sans); min-height:100vh; }
+  body::before {
+    content:''; position:fixed; inset:0;
+    background:repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events:none; z-index:999;
+  }
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:1.25rem 2rem; border-bottom:1px solid var(--border); background:var(--surface);
+  }
+  .logo { display:flex; align-items:center; gap:.75rem; }
+  .logo-icon { width:36px; height:36px; border-radius:8px; background:var(--green); display:grid; place-items:center; font-size:1.2rem; }
+  .logo h1 { font-size:1.4rem; font-weight:800; letter-spacing:-0.02em; }
+  .logo span { color:var(--green); }
+
+  nav { display:flex; gap:.6rem; }
+  .nav-btn {
+    font-family:var(--font-mono); font-size:.75rem; letter-spacing:.08em; text-transform:uppercase;
+    padding:.5rem 1rem; border-radius:8px; border:1px solid var(--border);
+    color:var(--text); text-decoration:none; background:transparent; transition:.2s;
+  }
+  .nav-btn:hover { border-color:var(--green); color:var(--green); }
+
+  #last-updated { font-family:var(--font-mono); font-size:.7rem; color:var(--muted); }
+  main { padding:2rem; max-width:1300px; margin:0 auto; }
+
+  .alert-bar {
+    background:var(--surface2); border:1px solid var(--border);
+    border-radius:10px; padding:.8rem 1rem; margin-bottom:1.2rem;
+    font-family:var(--font-mono); font-size:.75rem;
+    display:flex; gap:1rem; flex-wrap:wrap;
+  }
+  .alert { display:flex; align-items:center; gap:.5rem; padding:.2rem .6rem; border-radius:999px; }
+  .alert.red { border:1px solid var(--red); color:var(--red); }
+  .alert.amber { border:1px solid var(--amber); color:var(--amber); }
+  .alert.green { border:1px solid var(--green); color:var(--green); }
+
+  .cards-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1rem; margin-bottom:1.5rem; }
+  .card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:1.25rem 1.5rem; position:relative; overflow:hidden; transition:border-color .3s;
+  }
+  .card::after { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--accent, var(--green)); transform:scaleX(0); transform-origin:left; transition:transform .6s ease; }
+  .card.loaded::after { transform:scaleX(1); }
+  .card-label { font-family:var(--font-mono); font-size:.65rem; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; margin-bottom:.5rem; }
+  .card-value { font-size:2.8rem; font-weight:800; line-height:1; letter-spacing:-0.04em; font-variant-numeric:tabular-nums; transition:color .4s; }
+  .card-unit { font-family:var(--font-mono); font-size:.85rem; color:var(--muted); margin-top:.3rem; }
+  .card-icon { position:absolute; top:1rem; right:1.25rem; font-size:1.6rem; opacity:.18; }
+
+  .slider-panel {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:1.1rem 1.5rem; margin-bottom:1.5rem;
+  }
+  .slider-header {
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;
+    font-family:var(--font-mono); font-size:.7rem; color:var(--muted); letter-spacing:.1em; text-transform:uppercase;
+  }
+  .slider-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1rem; }
+  .slider-row {
+    background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:.8rem 1rem;
+  }
+  .slider-row label { display:flex; justify-content:space-between; align-items:center; font-family:var(--font-mono); font-size:.7rem; text-transform:uppercase; color:var(--muted); letter-spacing:.08em; }
+  .slider-value { color:var(--text); font-size:.85rem; }
+  input[type=range] { width:100%; margin-top:.7rem; accent-color:var(--green); }
+
+  .pump-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:1.25rem 1.5rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin-bottom:1.5rem;
+  }
+  .pump-card.active { border-color:var(--green); box-shadow:0 0 30px rgba(74,222,128,.08); }
+  .pump-left { display:flex; align-items:center; gap:1rem; }
+  .pump-indicator { width:48px; height:48px; border-radius:50%; border:2px solid var(--border); display:grid; place-items:center; font-size:1.4rem; }
+  .pump-indicator.on { border-color:var(--green); box-shadow:0 0 20px rgba(74,222,128,.4); }
+
+  #pump-btn {
+    font-family:var(--font-mono); font-size:.75rem; letter-spacing:.08em; text-transform:uppercase;
+    padding:.65rem 1.4rem; border-radius:8px; border:1px solid var(--green);
+    background:transparent; color:var(--green); cursor:pointer; transition:.2s;
+  }
+  #pump-btn:hover { background:var(--green); color:var(--bg); }
+  #pump-btn.stop { border-color:var(--red); color:var(--red); }
+  #pump-btn.stop:hover { background:var(--red); color:var(--bg); }
+
+  .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .panel-header { padding:.9rem 1.25rem; border-bottom:1px solid var(--border); font-family:var(--font-mono); font-size:.7rem; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; display:flex; align-items:center; justify-content:space-between; }
+
+  .bottom-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  @media (max-width: 800px){ .bottom-grid { grid-template-columns:1fr; } }
+
+  .log-entry { padding:.7rem 1.25rem; border-bottom:1px solid var(--border); font-family:var(--font-mono); font-size:.72rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌱</div>
+    <h1>IIoT <span>AquaSense</span></h1>
+  </div>
+
+  <nav>
+    <a class="nav-btn" href="/">Home</a>
+    <a class="nav-btn" href="/charts">Sensors</a>
+  </nav>
+
+  <span id="last-updated">—</span>
+</header>
+
+<main>
+  <div class="alert-bar" id="alerts">
+    <div class="alert green">✅ System OK</div>
+  </div>
+
+  <div class="cards-grid">
+    <div class="card" id="card-moisture" style="--accent:#4ade80">
+      <div class="card-icon">💧</div>
+      <div class="card-label">Soil Moisture</div>
+      <div class="card-value" id="val-moisture">—</div>
+      <div class="card-unit">PERCENT (%)</div>
+    </div>
+    <div class="card" id="card-temp" style="--accent:#fbbf24">
+      <div class="card-icon">🌡️</div>
+      <div class="card-label">Temperature</div>
+      <div class="card-value" id="val-temp">—</div>
+      <div class="card-unit">CELSIUS (°C)</div>
+    </div>
+    <div class="card" id="card-humidity" style="--accent:#60a5fa">
+      <div class="card-icon">🌫️</div>
+      <div class="card-label">Humidity</div>
+      <div class="card-value" id="val-humidity">—</div>
+      <div class="card-unit">PERCENT (%)</div>
+    </div>
+    <div class="card" id="card-light" style="--accent:#fbbf24">
+      <div class="card-icon">🔆</div>
+      <div class="card-label">Light</div>
+      <div class="card-value" id="val-light">—</div>
+      <div class="card-unit">LUX (SIM)</div>
+    </div>
+  </div>
+
+  <div class="slider-panel">
+    <div class="slider-header">
+      <span>Manual Sensor Sliders</span>
+      <span>Publishing live values</span>
+    </div>
+    <div class="slider-grid">
+      <div class="slider-row">
+        <label>Moisture <span class="slider-value" id="slider-moisture-value">—</span></label>
+        <input id="slider-moisture" type="range" min="0" max="100" value="50" />
+      </div>
+      <div class="slider-row">
+        <label>Temperature <span class="slider-value" id="slider-temp-value">—</span></label>
+        <input id="slider-temp" type="range" min="0" max="50" value="25" />
+      </div>
+      <div class="slider-row">
+        <label>Humidity <span class="slider-value" id="slider-humidity-value">—</span></label>
+        <input id="slider-humidity" type="range" min="0" max="100" value="60" />
+      </div>
+      <div class="slider-row">
+        <label>Light <span class="slider-value" id="slider-light-value">—</span></label>
+        <input id="slider-light" type="range" min="0" max="1000" value="450" />
+      </div>
+    </div>
+  </div>
+
+  <div class="pump-card" id="pump-card">
+    <div class="pump-left">
+      <div class="pump-indicator" id="pump-indicator">💦</div>
+      <div class="pump-text">
+        <h2 id="pump-status-text">Water Pump — OFF</h2>
+        <p id="pump-mode-text">Edge automation mode</p>
+      </div>
+    </div>
+    <button id="pump-btn" onclick="togglePump()">▶ FORCE ON</button>
+  </div>
+
+  <div class="bottom-grid">
+    <div class="panel">
+      <div class="panel-header">
+        <span>Watering Log</span>
+        <span id="log-count">0 events</span>
+      </div>
+      <div id="watering-log">
+        <div class="log-entry">No watering events yet.</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header">
+        <span>Anomalies</span>
+        <span id="anom-count">0 alerts</span>
+      </div>
+      <div id="anomaly-log">
+        <div class="log-entry">No anomalies detected.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let manualOn = false;
+let lastManualUpdate = 0;
+let publishTimer = null;
+let lastData = null;
+let sliderState = { moisture: 50, temp: 25, humidity: 60, light: 450 };
+
+const sliderConfig = {
+  moisture: { max: 100 },
+  temp: { max: 50 },
+  humidity: { max: 100 },
+  light: { max: 1000 }
+};
+
+function updateCardValues(data) {
+  document.getElementById('val-moisture').textContent = data.moisture;
+  document.getElementById('val-temp').textContent = data.temp;
+  document.getElementById('val-humidity').textContent = data.humidity;
+  document.getElementById('val-light').textContent = data.light;
+
+  ['card-moisture','card-temp','card-humidity','card-light'].forEach(id => {
+    document.getElementById(id).classList.add('loaded');
+  });
+}
+
+function updatePumpUI(data) {
+  const pumpOn = data.pump === 1;
+  document.getElementById('pump-card').className = pumpOn ? 'pump-card active' : 'pump-card';
+  document.getElementById('pump-indicator').className = pumpOn ? 'pump-indicator on' : 'pump-indicator';
+  document.getElementById('pump-status-text').textContent = 'Water Pump — ' + (pumpOn ? 'RUNNING' : 'OFF');
+  document.getElementById('pump-mode-text').textContent = (data.mode === 'manual') ? '🔵 Manual override active' : '🤖 Automatic mode';
+
+  manualOn = (data.mode === 'manual');
+  const btn = document.getElementById('pump-btn');
+  if (manualOn) {
+    btn.textContent = '■ FORCE OFF';
+    btn.className = 'stop';
+  } else {
+    btn.textContent = '▶ FORCE ON';
+    btn.className = '';
+  }
+}
+
+function updateSliderUI(data, force = false) {
+  if (!force && Date.now() - lastManualUpdate < 1500) {
+    return;
+  }
+
+  sliderState = {
+    moisture: data.moisture,
+    temp: data.temp,
+    humidity: data.humidity,
+    light: data.light
+  };
+
+  Object.keys(sliderState).forEach((key) => {
+    const input = document.getElementById(`slider-${key}`);
+    const valueLabel = document.getElementById(`slider-${key}-value`);
+    if (input) {
+      input.value = sliderState[key];
+    }
+    if (valueLabel) {
+      valueLabel.textContent = sliderState[key];
+    }
+  });
+}
+
+async function fetchLatest() {
+  const res = await fetch('/api/latest');
+  const data = await res.json();
+  if (!data.time) return;
+
+  lastData = data;
+  updateCardValues(data);
+  updatePumpUI(data);
+  updateSliderUI(data);
+  updateAlerts(data);
+  document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+function updateAlerts(data) {
+  const alerts = [];
+  if (data.moisture < 30) alerts.push('<div class="alert red">⚠️ Low Moisture</div>');
+  if (data.temp > 35) alerts.push('<div class="alert amber">⚠️ High Temperature</div>');
+  if (data.humidity < 35) alerts.push('<div class="alert amber">⚠️ Low Humidity</div>');
+  if (alerts.length === 0) alerts.push('<div class="alert green">✅ System OK</div>');
+  document.getElementById('alerts').innerHTML = alerts.join('');
+}
+
+function schedulePublish() {
+  if (publishTimer) clearTimeout(publishTimer);
+  publishTimer = setTimeout(publishSliderValues, 200);
+}
+
+async function publishSliderValues() {
+  await fetch('/api/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sliderState)
+  });
+}
+
+function attachSliderHandlers() {
+  Object.keys(sliderState).forEach((key) => {
+    const input = document.getElementById(`slider-${key}`);
+    if (!input) return;
+    input.addEventListener('input', (event) => {
+      const value = Number(event.target.value);
+      sliderState[key] = value;
+      lastManualUpdate = Date.now();
+      document.getElementById(`slider-${key}-value`).textContent = value;
+      updateCardValues(sliderState);
+      updateAlerts(sliderState);
+      schedulePublish();
+    });
+  });
+}
+
+async function fetchLog() {
+  const res = await fetch('/api/log');
+  const log = await res.json();
+  document.getElementById('log-count').textContent = log.length + ' events';
+  const el = document.getElementById('watering-log');
+  if (log.length === 0) {
+    el.innerHTML = '<div class="log-entry">No watering events yet.</div>';
+    return;
+  }
+  el.innerHTML = log.map(e => `
+    <div class="log-entry">
+      ▶ ${new Date(e.start).toLocaleString()}<br>
+      ⏹ ${new Date(e.end).toLocaleString()}<br>
+      Trigger: ${e.trigger}
+    </div>`).join('');
+}
+
+async function fetchAnomalies() {
+  const res = await fetch('/api/anomalies');
+  const log = await res.json();
+  document.getElementById('anom-count').textContent = log.length + ' alerts';
+  const el = document.getElementById('anomaly-log');
+  if (log.length === 0) {
+    el.innerHTML = '<div class="log-entry">No anomalies detected.</div>';
+    return;
+  }
+  el.innerHTML = log.map(e => `
+    <div class="log-entry">
+      ⚠ ${e.type}<br>
+      ${e.detail}<br>
+      Value: ${e.value}<br>
+      ${new Date(e.time).toLocaleString()}
+    </div>`).join('');
+}
+
+async function togglePump() {
+  const btn = document.getElementById('pump-btn');
+  btn.disabled = true;
+
+  const action = manualOn ? 'off' : 'on';
+  manualOn = !manualOn;
+
+  await fetch('/api/pump', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action })
+  });
+
+  await fetchLatest();
+  btn.disabled = false;
+}
+
+attachSliderHandlers();
+fetchLatest();
+fetchLog();
+fetchAnomalies();
+setInterval(fetchLatest, 2000);
+setInterval(fetchLog, 5000);
+setInterval(fetchAnomalies, 5000);
+</script>
+</body>
+</html>

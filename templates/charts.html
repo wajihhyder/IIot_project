@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sensor Charts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Syne', sans-serif; background:#0a0f0a; color:#e2f0e2; padding:20px; }
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:1.25rem 2rem; border-bottom:1px solid #243024; background:#111811;
+    margin:-20px -20px 20px -20px;
+  }
+  .logo { display:flex; align-items:center; gap:.75rem; }
+  .logo-icon { width:36px; height:36px; border-radius:8px; background:#4ade80; display:grid; place-items:center; font-size:1.2rem; }
+  .logo h1 { font-size:1.4rem; font-weight:800; letter-spacing:-0.02em; }
+  .logo span { color:#4ade80; }
+
+  nav { display:flex; gap:.6rem; }
+  .nav-btn {
+    font-family:'Space Mono', monospace; font-size:.75rem; letter-spacing:.08em; text-transform:uppercase;
+    padding:.5rem 1rem; border-radius:8px; border:1px solid #243024;
+    color:#e2f0e2; text-decoration:none; background:transparent; transition:.2s;
+  }
+  .nav-btn:hover { border-color:#4ade80; color:#4ade80; }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .panel { background:#111811; border:1px solid #243024; border-radius:12px; padding:15px; }
+  canvas { width:100%; height:220px; }
+  h3 { margin-bottom:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌱</div>
+    <h1>IIoT <span>AquaSense</span></h1>
+  </div>
+  <nav>
+    <a class="nav-btn" href="/">Home</a>
+    <a class="nav-btn" href="/charts">Sensors</a>
+  </nav>
+</header>
+
+<div class="grid">
+  <div class="panel"><h3>Moisture (%)</h3><canvas id="moisture"></canvas></div>
+  <div class="panel"><h3>Temperature (°C)</h3><canvas id="temp"></canvas></div>
+  <div class="panel"><h3>Humidity (%)</h3><canvas id="humidity"></canvas></div>
+  <div class="panel"><h3>Light (Lux)</h3><canvas id="light"></canvas></div>
+</div>
+
+<script>
+let history = [];
+
+async function load() {
+  const res = await fetch('/api/history');
+  history = await res.json();
+  drawChart('moisture', 'moisture', '#4ade80', 100);
+  drawChart('temp', 'temp', '#fbbf24', 50);
+  drawChart('humidity', 'humidity', '#60a5fa', 100);
+  drawChart('light', 'light', '#f87171', 1000);
+}
+
+
+function drawChart(id, key, color, maxVal) {
+  const canvas = document.getElementById(id);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight;
+  canvas.width = W * devicePixelRatio;
+  canvas.height = H * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0,0,W,H);
+
+  if (history.length < 2) return;
+
+  const pad = { top: 16, right: 10, bottom: 34, left: 44 };
+  const chartW = W - pad.left - pad.right;
+  const chartH = H - pad.top  - pad.bottom;
+
+  // Axis labels
+  ctx.fillStyle = '#6b7c6b';
+  ctx.font = '9px Space Mono, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('Time →', pad.left + chartW/2, H - 6);
+  ctx.save();
+  ctx.translate(12, pad.top + chartH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('Value →', 0, 0);
+  ctx.restore();
+
+  // Grid + Y ticks
+  ctx.strokeStyle = '#243024';
+  ctx.lineWidth = 1;
+  ctx.textAlign = 'right';
+  for (let i=0;i<=4;i++){
+    const y = pad.top + (chartH/4)*i;
+    const val = Math.round(maxVal - (maxVal/4)*i);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left+chartW, y); ctx.stroke();
+    ctx.fillText(val, pad.left - 6, y + 3);
+  }
+
+  // Line
+  ctx.beginPath(); ctx.strokeStyle=color; ctx.lineWidth=1.5;
+  history.forEach((pt,i)=>{
+    const x = pad.left + (i/(history.length-1))*chartW;
+    const v = Math.min(maxVal, pt[key]);
+    const y = pad.top + chartH - (v/maxVal)*chartH;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+
+  // X ticks (time)
+  ctx.textAlign = 'center';
+  const step = Math.floor(history.length / 5) || 1;
+  history.forEach((pt, i) => {
+    if (i % step === 0 || i === history.length - 1) {
+      const x = pad.left + (i/(history.length-1))*chartW;
+      const label = new Date(pt.time).toLocaleTimeString().slice(0,5);
+      ctx.fillText(label, x, H - 18);
+    }
+  });
+}
+
+load();
+setInterval(load, 4000);
+</script>
+</body>
+</html>
